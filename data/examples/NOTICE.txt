@@ -1,0 +1,3 @@
+Le fichier attention_is_all_you_need.pdf est le document de démonstration fourni par l'utilisateur dans cette conversation.
+Il est inclus dans le ZIP uniquement pour permettre de tester l'ingestion PDF de MaintiDoc.
+Pour un usage réel, remplacez-le par les manuels et procédures autorisés de votre organisation.
