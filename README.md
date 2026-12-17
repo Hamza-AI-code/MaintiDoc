@@ -1,219 +1,195 @@
-# MaintiDoc — assistant documentaire multimodal pour la maintenance
+# MaintiDoc
 
-Prototype pédagogique basé sur **LlamaIndex, PostgreSQL/pgvector, CLIP, BLIP, LangChain, Ollama/Qwen et Streamlit**.
+MaintiDoc est un MVP d’assistant documentaire technique multimodal pour la maintenance.
+La version actuelle couvre l’étape 1 demandée : extraction, indexation, recherche et génération
+RAG, avec les capacités multimodales prévues pour le PDF de démonstration.
 
-MaintiDoc aide à retrouver des passages, tableaux et visuels issus de documents techniques. Il répond avec des références de pages et peut préparer un **brouillon local** de ticket, qui doit être relu et validé par un humain.
+## Fonctionnalités livrées
 
-> **Sécurité :** cette application ne pilote aucun équipement, ne donne pas d'ordre à une machine et ne remplace pas un technicien habilité. Le brouillon de ticket n'est jamais envoyé à une GMAO.
+- Ingestion PDF avec LlamaIndex `Document`, PyMuPDF et pdfplumber.
+- Extraction du texte par page, découpage avec chevauchement et métadonnées.
+- Extraction des tableaux avec numéro de page.
+- Extraction des images avec descriptions BLIP, embeddings textuels et embeddings CLIP.
+- Embeddings textuels open source `intfloat/multilingual-e5-small`.
+- Embeddings visuels `clip-ViT-B-32-multilingual-v1`.
+- Stockage PostgreSQL 16 + PGVector.
+- Recherche textuelle vectorielle et recherche visuelle CLIP.
+- Génération locale Qwen 2.5 3B via Ollama.
+- Outils LangChain pour recherche documentaire et recherche visuelle.
+- LangGraph ReAct disponible comme moteur agentique.
+- Interface Streamlit professionnelle.
+- API FastAPI `/health`, `/ingest`, `/query` et `/documents`.
+- Docker Compose pour PostgreSQL, API et interface.
+- Tests Pytest.
 
-## 1. Contenu du projet
+## Architecture
 
 ```text
-MaintiDoc/
-├── app.py                         # Interface Streamlit
-├── maintidoc/
-│   ├── agent.py                    # Agent LangChain + outils de recherche
-│   ├── config.py                   # Configuration .env
-│   ├── database.py                 # PostgreSQL, pgvector et registre
-│   ├── indexing.py                 # LlamaIndex + index textuel PGVector
-│   ├── pdf_ingestion.py            # Extraction PDF, tableaux et images
-│   ├── tickets.py                  # Brouillons locaux à valider
-│   └── vision.py                   # CLIP, BLIP et recherche des visuels
-├── data/
-│   ├── examples/                   # PDF de démonstration fourni
-│   ├── uploads/                    # PDF chargés depuis l'interface
-│   ├── processed/                  # Images et pages rendues
-│   └── tickets/                    # Brouillons JSON locaux
-├── docker-compose.yml              # PostgreSQL avec pgvector
-├── requirements.txt
-├── .env.example
-└── README.md
+PDF
+ -> LlamaIndex / PyMuPDF / pdfplumber
+ -> textes, tableaux, images
+ -> e5-small / CLIP / BLIP
+ -> PostgreSQL 16 + PGVector
+
+Streamlit -> LangChain / LangGraph -> Ollama / Qwen
+                      |
+                 Outils RAG
+                      |
+              Réponse + citations
 ```
 
-## 2. Pré-requis
+## Prérequis Windows
 
-- Windows 10/11, Linux ou macOS.
-- Python **3.11** recommandé.
-- Docker Desktop (ou Docker Engine) pour PostgreSQL avec pgvector.
-- Ollama installé et démarré localement.
-- Connexion Internet lors du premier lancement pour télécharger les modèles Hugging Face et le modèle Ollama.
-- Environ 16 Go de RAM recommandés pour utiliser les modèles en local sur CPU. Les modèles plus grands peuvent demander davantage de mémoire.
+- Windows 10/11
+- Python 3.11
+- Docker Desktop (recommandé)
+- Ollama
+- PowerShell
+- 8 à 16 Go de RAM recommandés
 
-Le modèle Ollama par défaut est `qwen2.5:3b` afin de commencer avec un modèle relativement léger. Il est configurable dans `.env`.
+## Installation locale
 
-## 3. Installation sous Windows (PowerShell)
-
-Ouvre PowerShell dans le dossier `MaintiDoc` puis exécute les commandes suivantes.
-
-### Étape A — Environnement Python
+Depuis PowerShell :
 
 ```powershell
+cd C:\Users\pc\Desktop\projet_ai
+
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+
 python -m pip install --upgrade pip
-pip install -r requirements.txt
-```
+python -m pip install -e ".[dev]"
 
-Si PowerShell bloque l'activation de l'environnement, ouvre un terminal CMD et utilise :
-
-```cmd
-.venv\Scripts\activate.bat
-```
-
-### Étape B — Configuration
-
-Crée le fichier `.env` à partir du modèle :
-
-```powershell
 Copy-Item .env.example .env
 ```
 
-Les valeurs par défaut correspondent au `docker-compose.yml` fourni. Pour une première exécution, tu peux conserver ces valeurs.
-
-### Étape C — Démarrer PostgreSQL + pgvector
+Si l’exécution de scripts est bloquée :
 
 ```powershell
-docker compose up -d
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 ```
 
-Vérifie le conteneur :
+## PostgreSQL et Ollama
+
+Option 1 : PostgreSQL avec Docker, Ollama installé directement sous Windows.
 
 ```powershell
-docker compose ps
-```
-
-La base écoute sur le port `5433` de ton ordinateur. Le conteneur utilise le port `5432` à l'intérieur.
-
-### Étape D — Démarrer Ollama et télécharger Qwen
-
-Dans un terminal où Ollama est disponible :
-
-```powershell
+docker compose up -d postgres
+ollama serve
 ollama pull qwen2.5:3b
 ```
 
-Vérifie que le modèle est présent :
+Le fichier `.env` doit utiliser `POSTGRES_HOST=localhost`.
+
+Option 2 : lancer toute la solution avec Docker.
 
 ```powershell
-ollama list
+docker compose up --build
 ```
 
-Ollama doit rester démarré pendant l'utilisation de MaintiDoc. Si tu utilises un autre modèle, modifie `OLLAMA_MODEL` dans `.env`.
+Ollama doit être lancé sur Windows. Docker utilise
+`http://host.docker.internal:11434`.
 
-### Étape E — Lancer l'application
+## Lance l’application
+
+API :
+
+```powershell
+uvicorn maintidoc.api:app --reload --host 127.0.0.1 --port 8000
+```
+
+Interface :
 
 ```powershell
 streamlit run app.py
 ```
 
-Streamlit affiche l'adresse locale de l'application dans le terminal (généralement `http://localhost:8501`). Ouvre cette adresse dans ton navigateur.
+- Interface : <http://localhost:8501>
+- API : <http://localhost:8000>
+- Documentation API : <http://localhost:8000/docs>
 
-## 4. Premier test avec le PDF fourni
+## Premier PDF de test
 
-1. Dans la barre latérale, clique sur **Indexer le PDF de démonstration**.
-2. Attends la fin de l'extraction et de l'indexation.
-3. Sélectionne le document dans la liste.
-4. Pose une question, par exemple :
-   - `Résume l'architecture Transformer présentée à la page 3.`
-   - `Quels sont les composants du mécanisme Multi-Head Attention ?`
-   - `Retrouve les pages qui contiennent des tableaux de résultats.`
-5. Déplie **Outils utilisés par l'agent et résultats** pour voir les passages récupérés et les outils sélectionnés.
+Le PDF joint est disponible dans `C:\Users\pc\Downloads\attention is all you need.pdf`.
+Dans Streamlit, importer ce fichier avec **Ingestion**, puis poser une question.
 
-Le premier chargement peut être long : l'application télécharge les modèles d'embeddings et CLIP. BLIP est téléchargé uniquement si l'option de descriptions d'images est activée dans la barre latérale.
+Exemples :
 
-### Attention au document d'exemple
+- Quelle architecture le document propose-t-il ?
+- Expliquez le mécanisme d’attention produit-par-clé-valeur.
+- Quels sont les scores BLEU du modèle Transformer ?
+- Combien de têtes d’attention utilisent le modèle de base ?
+- Comparez l’auto-attention aux réseaux récurrents.
 
-Le fichier `attention_is_all_you_need.pdf` est un article de recherche sur le Transformer, **pas un manuel de maintenance industrielle**. Il permet de vérifier que le pipeline sait extraire du texte, un tableau détecté automatiquement, des schémas (notamment aux pages 3 et 4) et retrouver des pages visuellement proches. Il ne permet pas de tester la signification réelle d'un voyant de machine.
+## API
 
-Pour tester un vrai scénario de maintenance, charge un manuel constructeur ou une procédure technique dont tu disposes des droits d'utilisation.
-
-## 5. Architecture technique
-
-### Extraction PDF
-
-- **PyMuPDF** : extrait le texte page par page, les images embarquées et rend chaque page en image. Le rendu de page permet aussi de conserver les schémas vectoriels qui ne sont pas toujours des images intégrées au PDF.
-- **pdfplumber** : détecte les tableaux et convertit leurs cellules en texte interrogeable.
-- Les métadonnées conservent le nom du fichier, le numéro de page et le type de contenu.
-
-### Indexation textuelle
-
-- **LlamaIndex** découpe les contenus en segments avec `SentenceSplitter`.
-- **Hugging Face** fournit des embeddings multilingues avec `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (384 dimensions).
-- **PostgreSQL + pgvector** stocke les vecteurs et les métadonnées. Un index textuel distinct est créé par document.
-
-### Recherche visuelle
-
-- **CLIP** transforme les visuels et les questions textuelles en vecteurs compatibles (512 dimensions). Le code utilise l’encodeur image `sentence-transformers/clip-ViT-B-32` et l’encodeur textuel multilingue `sentence-transformers/clip-ViT-B-32-multilingual-v1`, adapté notamment aux requêtes en français.
-- Les vecteurs d'images sont stockés dans la table `maintidoc_visuals` de pgvector.
-- **BLIP** peut générer une description textuelle approximative des images. Cette fonction est facultative pour limiter la consommation mémoire ; sans BLIP, l'application conserve une description de contexte (page et type de visuel) et la recherche CLIP reste opérationnelle.
-- Une photo fournie par l'utilisateur peut être comparée aux pages et images du PDF. Une similarité visuelle n'est pas une identification certaine d'un composant ou d'un défaut.
-
-### RAG et agent
-
-- L'agent utilise **LangChain** et **ChatOllama**.
-- Outils disponibles : recherche dans les textes/tableaux, recherche CLIP des visuels et préparation d'un brouillon de ticket.
-- Le modèle peut sélectionner un ou plusieurs outils. Si le modèle local ne renvoie pas d'appel d'outil, un mécanisme de repli effectue une recherche documentaire directe avant de générer la réponse.
-- Les passages récupérés incluent les pages sources pour permettre une vérification.
-
-## 6. Ticket de maintenance
-
-L'outil `prepare_maintenance_ticket_draft` sauvegarde un fichier JSON dans `data/tickets/` avec le statut `BROUILLON_A_VALIDER`.
-
-L'application n'envoie pas de ticket à une plateforme externe. Après relecture, un utilisateur peut confirmer l'export local du fichier JSON depuis l'interface. L'intégration d'une GMAO et le mécanisme de validation métier restent à réaliser dans l'étape MCP.
-
-## 7. Étapes du projet
-
-| Étape | État dans ce ZIP | Contenu |
-|---|---|---|
-| 1 — RAG agentique multimodal | Prototype inclus | Extraction PDF, tableaux, pages-images, embeddings, PGVector, CLIP, BLIP facultatif, Streamlit, LangChain et Qwen/Ollama. |
-| 2 — Fine-tuning | À développer | Préparer un jeu de données validé, choisir une méthode d'adaptation et évaluer les résultats. Le fine-tuning n'est pas lancé par ce prototype. |
-| 3 — Orchestration agentique et MCP | Partiel / à développer | Les outils LangChain locaux sont présents. Connexion MCP à l'historique des interventions et validation réelle des tickets non intégrées. |
-| 4 — Client Web, Telegram/Discord, sécurité et déploiement | À développer | Authentification, rôles, journalisation, déploiement, bot et contrôles de sécurité. |
-
-## 8. Dépannage
-
-**Erreur de connexion PostgreSQL**
+Indexer un PDF :
 
 ```powershell
-docker compose ps
-docker compose logs postgres
+curl.exe -F "file=@C:\Users\pc\Downloads\attention is all you need.pdf" http://localhost:8000/ingest
 ```
 
-Vérifie que Docker tourne et que le port `5433` n'est pas déjà utilisé. Vérifie aussi `DATABASE_URL` dans `.env`.
-
-**Le modèle Ollama n'est pas trouvé**
+Interroger :
 
 ```powershell
-ollama list
-ollama pull qwen2.5:3b
+curl.exe -X POST http://localhost:8000/query `
+  -H "Content-Type: application/json" `
+  -d '{\"question\":\"Qu’est-ce que l’attention multi-têtes ?\",\"top_k\":5,\"modality\":\"all\"}'
 ```
 
-Vérifie également `OLLAMA_BASE_URL` et `OLLAMA_MODEL` dans `.env`.
-
-**Le premier traitement est très lent**
-
-C'est normal au premier lancement : les poids des modèles peuvent être téléchargés. Désactive l'option BLIP dans la barre latérale si la mémoire est limitée. CLIP reste utilisé pour indexer les visuels.
-
-**Aucun texte n'est extrait**
-
-Ce prototype ne comprend pas encore de moteur OCR complet pour les PDF entièrement scannés. Utilise un PDF contenant du texte sélectionnable ou ajoute une étape OCR dans une évolution du projet.
-
-**Les réponses ne sont pas suffisamment précises**
-
-Vérifie les pages citées, la qualité du manuel et les passages récupérés dans l'expander des outils. Ne traite pas une réponse du modèle comme une procédure approuvée.
-
-## 9. Commandes utiles
-
-Arrêter PostgreSQL :
+## Tests
 
 ```powershell
-docker compose down
+python -m pytest -q
 ```
 
-Arrêter PostgreSQL et supprimer aussi les données de la base (action destructive) :
+Les tests unitaires couvrent les schémas Pydantic et le découpage documentaire.
+Les tests avec services doivent avoir PostgreSQL et Ollama démarrés.
 
-```powershell
-docker compose down -v
+## Structure
+
+```text
+app.py                 Interface Streamlit
+maintidoc/
+  api.py               API FastAPI
+  agent.py             Agent LangChain/LangGraph
+  config.py            Configuration
+  db.py                PGVector/PostgreSQL
+  embeddings.py        e5, CLIP
+  ingestion.py         Extraction PDF et indexation
+  rag.py               Outils RAG et génération
+  retrieval.py         Recherche textuelle/visuelle
+  models.py            Schémas Pydantic
+docker/                Initialisation PostgreSQL
+tests/                 Tests Pytest
 ```
 
-Cette dernière commande supprime les index et les métadonnées stockés dans le volume PostgreSQL. Les PDF et images locaux dans `data/` ne sont pas supprimés.
+## Évolutions prévues
+
+Les étapes suivantes peuvent se greffer sur cette base :
+
+- adaptation et comparaison d’un reranker ;
+- LangGraph avec états et interruptions ;
+- MCP pour l’historique et les tickets ;
+- approbation humaine exacte et idempotence ;
+- API d’identité et autorisations ;
+- Telegram ou Discord ;
+- fine-tuning ;
+- Docker Compose complet.
+
+## Limites
+
+- Le document doit être autorisé et présent dans le corpus indexé.
+- CLIP extrait les figures même si BLIP ne parvient pas à générer une légende.
+- La génération locale dépend d’Ollama.
+- Première exécution des modèles : téléchargement et charge mémoire initiaux.
+- Le corpus doit être ré-indexé après modification du PDF.
+- L’assistant ne pilote aucune machine et ne fournit aucun diagnostic garanti.
+- Aucun ticket n’est créé dans cette version.
+
+## Sécurité
+
+- Ne stockez pas de clés dans le dépôt.
+- Limitez les comptes PostgreSQL aux opérations nécessaires.
+- Utilisez un corpus et des métadonnées d’autorisation en production.
+- Journalisez les actions sans copier inutilement les documents ou données personnelles.

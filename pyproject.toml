@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "maintidoc"
+version = "0.1.0"
+description = "Assistant documentaire technique multimodal agentique"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.34,<1",
+  "streamlit>=1.44,<2",
+  "pydantic>=2.10,<3",
+  "pydantic-settings>=2.7,<3",
+  "python-dotenv>=1.0,<2",
+  "SQLAlchemy>=2.0,<3",
+  "psycopg[binary]>=3.2,<4",
+  "pgvector>=0.3,<1",
+  "llama-index-core>=0.12,<1",
+  "llama-index-readers-file>=0.4,<1",
+  "llama-index-embeddings-huggingface>=0.5,<1",
+  "langchain>=0.3,<1",
+  "langchain-community>=0.3,<1",
+  "langchain-ollama>=0.2,<1",
+  "langgraph>=0.2,<2",
+  "sentence-transformers>=3.4,<5",
+  "transformers>=4.49,<5",
+  "torch>=2.6,<3",
+  "pillow>=11,<12",
+  "PyMuPDF>=1.25,<2",
+  "pdfplumber>=0.11,<1",
+  "python-multipart>=0.0.20,<1",
+  "httpx>=0.28,<1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3,<9",
+  "pytest-cov>=6,<7",
+]
+
+[tool.setuptools.packages.find]
+include = ["maintidoc*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+

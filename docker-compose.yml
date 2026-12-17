@@ -1,21 +1,52 @@
 services:
   postgres:
     image: pgvector/pgvector:pg16
-    container_name: maintidoc-postgres
-    restart: unless-stopped
     environment:
       POSTGRES_DB: maintidoc
       POSTGRES_USER: maintidoc
       POSTGRES_PASSWORD: maintidoc
     ports:
-      - "5433:5432"
+      - "5432:5432"
     volumes:
-      - maintidoc_pgdata:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U maintidoc -d maintidoc"]
       interval: 5s
       timeout: 5s
       retries: 20
 
+  api:
+    build: .
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: postgres
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  streamlit:
+    build: .
+    command: ["streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=8501"]
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: postgres
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      api:
+        condition: service_started
+
 volumes:
-  maintidoc_pgdata:
+  postgres_data:
+

@@ -1,1 +1,4 @@
-"""MaintiDoc: multimodal document retrieval assistant for maintenance teams."""
+"""MaintiDoc - assistant documentaire technique multimodal."""
+
+__version__ = "0.1.0"
+
